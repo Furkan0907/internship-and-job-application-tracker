@@ -1,0 +1,42 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.tfstate.lock.info
+
+# Build artifacts
+dist/
+build/
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.python_packages/
+
+# Node
+node_modules/
+
+# Local settings and secrets
+.env
+.env.*
+local.settings.json
+frontend/public/config.js
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
