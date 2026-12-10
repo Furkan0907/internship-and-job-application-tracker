@@ -212,3 +212,23 @@ resource "aws_iam_role_policy" "deploy" {
   role   = aws_iam_role.deploy.id
   policy = data.aws_iam_policy_document.deploy.json
 }
+
+# ---------------------------------------------------------------------------
+# Console view: one tag-based resource group listing every project resource
+# (AWS console > Resource Groups & Tag Editor > Saved resource groups).
+# ---------------------------------------------------------------------------
+
+resource "aws_resourcegroups_group" "project" {
+  name        = var.project
+  description = "Every resource tagged with project ${var.project}"
+
+  resource_query {
+    query = jsonencode({
+      ResourceTypeFilters = ["AWS::AllSupported"]
+      TagFilters = [{
+        Key    = "project"
+        Values = [var.project]
+      }]
+    })
+  }
+}
