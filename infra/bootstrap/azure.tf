@@ -83,3 +83,48 @@ resource "azurerm_role_assignment" "github" {
   principal_id         = azuread_service_principal.github[each.value.identity].object_id
   principal_type       = "ServicePrincipal"
 }
+
+# The azure stack looks up the deploy identity and its owners; OwnedBy alone does
+# not guarantee read access to them.
+resource "azuread_app_role_assignment" "github_deploy_graph_read" {
+  app_role_id         = data.azuread_service_principal.msgraph.app_role_ids["Application.Read.All"]
+  principal_object_id = azuread_service_principal.github["deploy"].object_id
+  resource_object_id  = data.azuread_service_principal.msgraph.object_id
+}
+
+# Lets the person who bootstraps the project also run the azure stack locally: being
+# subscription owner does not include access to Key Vault secret values.
+# Kept here so the azure stack does not depend on who runs Terraform.
+resource "azurerm_role_assignment" "owner_kv_secrets" {
+  scope                = azurerm_resource_group.main.id
+  role_definition_name = "Key Vault Secrets Officer"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+# terraform plan refreshes the Function App, its storage account and the Static Web App.
+# For these the provider also calls "list" operations, which are POST requests that the
+# built-in Reader role does not include. They return keys, so the role holds only the
+# exact operations needed; it cannot change any resource.
+resource "azurerm_role_definition" "plan_refresh" {
+  name        = "${var.project}-terraform-plan-refresh"
+  scope       = azurerm_resource_group.main.id
+  description = "List operations terraform plan needs on top of Reader."
+
+  permissions {
+    actions = [
+      "Microsoft.Storage/storageAccounts/listKeys/action",
+      "Microsoft.Web/sites/config/list/action",
+      "Microsoft.Web/staticSites/listAppSettings/action",
+      "Microsoft.Web/staticSites/listSecrets/action",
+    ]
+  }
+
+  assignable_scopes = [azurerm_resource_group.main.id]
+}
+
+resource "azurerm_role_assignment" "plan_refresh" {
+  scope              = azurerm_resource_group.main.id
+  role_definition_id = azurerm_role_definition.plan_refresh.role_definition_resource_id
+  principal_id       = azuread_service_principal.github["plan"].object_id
+  principal_type     = "ServicePrincipal"
+}

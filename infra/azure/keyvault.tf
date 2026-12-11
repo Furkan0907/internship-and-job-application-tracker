@@ -10,12 +10,9 @@ resource "azurerm_key_vault" "main" {
   tags                       = local.tags
 }
 
-# Whoever runs Terraform (you locally, or the GitHub deploy identity) writes the secrets.
-resource "azurerm_role_assignment" "kv_terraform_writer" {
-  scope                = azurerm_key_vault.main.id
-  role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.current.object_id
-}
+# Write access for whoever runs Terraform (the GitHub deploy identity, or the owner
+# locally) is granted by infra/bootstrap on the resource group, so this stack plans
+# the same no matter which identity runs it.
 
 # The Function App's managed identity may only read secrets.
 resource "azurerm_role_assignment" "kv_function_reader" {
@@ -25,23 +22,15 @@ resource "azurerm_role_assignment" "kv_function_reader" {
   principal_type       = "ServicePrincipal"
 }
 
-# New role assignments take a short while to apply.
-resource "time_sleep" "kv_rbac" {
-  depends_on      = [azurerm_role_assignment.kv_terraform_writer]
-  create_duration = "60s"
-}
-
 # The AWS key pair of the least-privilege applytrack-api IAM user.
 resource "azurerm_key_vault_secret" "aws_access_key_id" {
   name         = "aws-access-key-id"
   value        = local.aws.api_access_key_id
   key_vault_id = azurerm_key_vault.main.id
-  depends_on   = [time_sleep.kv_rbac]
 }
 
 resource "azurerm_key_vault_secret" "aws_secret_access_key" {
   name         = "aws-secret-access-key"
   value        = local.aws.api_secret_access_key
   key_vault_id = azurerm_key_vault.main.id
-  depends_on   = [time_sleep.kv_rbac]
 }

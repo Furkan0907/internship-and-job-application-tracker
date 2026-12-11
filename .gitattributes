@@ -1,0 +1,6 @@
+# Same bytes on Windows and on the Linux CI runner, so the Lambda package hash does
+# not change depending on where it is built.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.pdf binary

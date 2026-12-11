@@ -1,0 +1,69 @@
+# Code checks shared by pr.yml and deploy.yml. Needs no cloud access.
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, lambda/ats_check]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ${{ matrix.component }}/requirements*.txt
+      - name: Install dependencies
+        run: pip install -r ${{ matrix.component }}/requirements-dev.txt ruff==0.17.7
+      - name: Lint
+        run: ruff check ${{ matrix.component }}
+      - name: Test
+        run: python -m pytest -q
+        working-directory: ${{ matrix.component }}
+
+  frontend:
+    name: Front-end build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive -diff infra
+      - name: Build the Lambda package (validate reads its hash)
+        run: python scripts/build_lambda.py
+      - name: Validate every stack
+        run: |
+          for stack in bootstrap aws azure; do
+            echo "== infra/$stack"
+            terraform -chdir="infra/$stack" init -backend=false -input=false
+            terraform -chdir="infra/$stack" validate
+          done
