@@ -3,19 +3,23 @@
 # (sign-in) and the API (exposes the access_as_user scope the backend checks).
 # ---------------------------------------------------------------------------
 
-data "azuread_client_config" "current" {}
-
 # The GitHub deploy identity must own the app: its Graph permission
 # (Application.ReadWrite.OwnedBy) only covers apps it owns.
 data "azuread_service_principal" "github_deploy" {
   display_name = "github-${var.project}-deploy"
 }
 
+data "azuread_application" "github_deploy" {
+  display_name = "github-${var.project}-deploy"
+}
+
 locals {
-  app_owners = distinct([
-    data.azuread_client_config.current.object_id,
-    data.azuread_service_principal.github_deploy.object_id,
-  ])
+  # Same result for every identity that runs Terraform: the deploy identity plus the
+  # person who bootstrapped the project (owner of the deploy app registration).
+  app_owners = setunion(
+    [data.azuread_service_principal.github_deploy.object_id],
+    data.azuread_application.github_deploy.owners,
+  )
   msgraph_app_id    = "00000003-0000-0000-c000-000000000000"
   msgraph_user_read = "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
 }

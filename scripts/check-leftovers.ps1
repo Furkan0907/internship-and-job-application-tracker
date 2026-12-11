@@ -29,4 +29,6 @@ Show-Section 'Azure tagged resources' (az resource list --tag "project=$project"
 Show-Section 'Azure resource groups' (az group list --query "[?starts_with(name, '$project')].name" -o tsv)
 Show-Section 'Azure soft-deleted key vaults' (az keyvault list-deleted --query "[?starts_with(name, '$project')].name" -o tsv)
 Show-Section 'Entra app registrations' (az ad app list --all `
-    --query "[?contains(displayName, '$project')].displayName" -o tsv)
+    --query "[?contains(displayName, '$project') || displayName=='ApplyTrack'].displayName" -o tsv)
+Show-Section 'Azure custom roles' (az role definition list --custom-role-only true `
+    --query "[?starts_with(roleName, '$project')].roleName" -o tsv)

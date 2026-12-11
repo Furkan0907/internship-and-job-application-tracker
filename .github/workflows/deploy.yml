@@ -1,0 +1,135 @@
+# Merge to main: code checks, then infrastructure, API and front end.
+# Cloud access is keyless (OIDC). No GitHub Secrets are used.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; never interrupt a running terraform apply.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    name: Deploy
+    needs: checks
+    # The deploy identities only trust the main branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # No "environment:" here: it would change the OIDC subject the clouds trust.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: AWS sign-in (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_DEPLOY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build the Lambda package
+        run: python scripts/build_lambda.py
+
+      - name: Apply infra/aws
+        run: |
+          terraform -chdir=infra/aws init -backend-config="bucket=${TF_VAR_state_bucket}"
+          terraform -chdir=infra/aws apply -auto-approve
+
+      # Second: it reads the outputs of the aws stack.
+      - name: Apply infra/azure
+        run: |
+          terraform -chdir=infra/azure init -backend-config="bucket=${TF_VAR_state_bucket}"
+          terraform -chdir=infra/azure apply -auto-approve
+
+      - name: Read stack outputs
+        id: stack
+        run: |
+          for name in function_app_name static_web_app_name resource_group_name api_base_url web_url; do
+            echo "$name=$(terraform -chdir=infra/azure output -raw "$name")" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Build the front end
+        env:
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: |
+          python scripts/write_frontend_config.py
+          cd frontend
+          npm ci
+          npm run build
+
+      # After the applies on purpose: the Azure CLI cannot renew this sign-in once the
+      # short-lived GitHub token behind it has expired.
+      - name: Azure sign-in (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy the front end to Static Web Apps
+        env:
+          WEB_APP: ${{ steps.stack.outputs.static_web_app_name }}
+          RESOURCE_GROUP: ${{ steps.stack.outputs.resource_group_name }}
+        run: |
+          # The deployment token is read at run time, masked, and never stored.
+          token="$(az staticwebapp secrets list --name "$WEB_APP" --resource-group "$RESOURCE_GROUP" --query properties.apiKey -o tsv)"
+          echo "::add-mask::$token"
+          cd frontend
+          SWA_CLI_DEPLOYMENT_TOKEN="$token" npx -y @azure/static-web-apps-cli@2.1.0 deploy ./dist --env production
+
+      - name: Deploy the API to Azure Functions
+        env:
+          FUNCTION_APP: ${{ steps.stack.outputs.function_app_name }}
+        run: |
+          npm install --global azure-functions-core-tools@4.17.0
+          cd backend
+          func azure functionapp publish "$FUNCTION_APP" --python --build remote
+
+      - name: Check the deployed application
+        env:
+          API: ${{ steps.stack.outputs.api_base_url }}
+          WEB: ${{ steps.stack.outputs.web_url }}
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-delay 10 --retry-all-errors "$API/health"
+          echo
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --output /dev/null "$WEB"
+          code="$(curl --silent --output /dev/null --write-out '%{http_code}' "$API/applications")"
+          echo "API without a token: HTTP $code"
+          test "$code" = 401
+          {
+            echo "### Deployed"
+            echo "- Web: $WEB"
+            echo "- API health: $API/health"
+          } >> "$GITHUB_STEP_SUMMARY"

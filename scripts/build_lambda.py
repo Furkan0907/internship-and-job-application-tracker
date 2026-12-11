@@ -45,6 +45,7 @@ def main() -> None:
         with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as zf:
             for path in files:
                 info = zipfile.ZipInfo(path.relative_to(build).as_posix(), FIXED_DATE)
+                info.create_system = 3  # Unix, whatever machine builds the zip
                 info.external_attr = 0o644 << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
                 zf.writestr(info, path.read_bytes())

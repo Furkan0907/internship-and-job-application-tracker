@@ -69,7 +69,7 @@ def _json_body(req: Request):
     try:
         return json.loads(req.body or b"null")
     except (ValueError, UnicodeDecodeError):
-        raise ValidationError({"body": "Body must be valid JSON."})
+        raise ValidationError({"body": "Body must be valid JSON."}) from None
 
 
 def _file_name(req: Request) -> str:
