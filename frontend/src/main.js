@@ -299,7 +299,7 @@ function atsCard(cv) {
       h(
         "div",
         {},
-        h("strong", {}, good ? "Looks ATS-friendly" : "Your CV may be filtered out by ATS software"),
+        h("strong", {}, good ? "Looks ATS-friendly" : "ATS software may have trouble reading this CV"),
         h("div", { class: "muted small" }, `File: ${cv.originalName || "cv.pdf"}`),
       ),
     ),

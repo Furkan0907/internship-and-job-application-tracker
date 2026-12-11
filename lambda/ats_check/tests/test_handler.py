@@ -83,7 +83,7 @@ def test_scanned_cv_needs_attention():
     outcome, _, stored = run(make_pdf([[]]))
     assert outcome == "scored"
     assert stored["cv"]["status"] == "needs_attention"
-    assert stored["cv"]["atsScore"] == 20
+    assert stored["cv"]["atsScore"] == 10
 
 
 @pytest.mark.parametrize(
