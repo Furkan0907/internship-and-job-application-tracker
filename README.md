@@ -6,7 +6,7 @@ for each one. Every upload triggers a serverless function that runs a rule-based
 (Applicant Tracking System) check on the CV and shows the score next to the application.
 
 **Live application:** https://ashy-rock-0a57e380f.5.azurestaticapps.net
-(taken down after grading, see [Cost](#cost))
+(available until the demo video is recorded, then destroyed to avoid costs)
 
 **Demo video:** _link to be added_
 
@@ -191,24 +191,40 @@ The only secret in the system is the AWS key pair the API uses to reach DynamoDB
   state and the current settings of every resource. Plans therefore run only for branches of this
   repository: pull requests from forks get no cloud access, and plan files are never uploaded.
 
-## Limits of the ATS check
+## The ATS check and its limits
 
-The score is a **rule-based heuristic**. It estimates whether software can read the CV; it does not
-judge its content and does not reproduce the result of any real ATS product.
+An Applicant Tracking System usually converts a CV to plain text, splits it into sections and fills
+in fields such as contact details, dates and skills, which recruiters then search and filter. The
+check follows those steps and scores how likely they are to work:
 
-| Rule | Points |
-|---|---|
-| At least 200 characters of text can be extracted | 25 |
-| 1-2 pages (3 pages: 7 points) | 15 |
-| Email address found | 10 |
-| Phone number found | 10 |
-| Education, Experience and Skills sections found (English or Turkish) | 10 each |
-| File is at most 2 MB | 5 |
-| Few unreadable characters | 5 |
+| Group | Rule | Points |
+|---|---|---|
+| Readability | At least 200 characters of text can be extracted | 15 |
+| | Few unreadable characters | 5 |
+| | 1-2 pages (3 pages: 2 points) | 5 |
+| | File is at most 2 MB | 5 |
+| Contact | Email address | 10 |
+| | Phone number | 5 |
+| | LinkedIn, GitHub or portfolio address written as text | 5 |
+| Sections | Education, Experience and Skills, each under a clear heading (5 points if only mentioned) | 10 each |
+| Content | Dates for jobs and schools | 5 |
+| | At least 5 separate skills in the Skills section | 5 |
+| | At least 2 action verbs, such as *built* or *improved* | 5 |
+| | 100 to 1,200 words | 5 |
 
-A score of 70 or more passes. The rules above add up to the maximum score of 100. A scanned
-CV has no extractable text and fails, as there is no OCR. Uploaded CVs are deleted automatically
-after 30 days.
+The rules add up to 100 and a score of 70 or more passes. Headings and verbs are recognised in
+English and Turkish. Two cases can never pass: a **scanned CV**, because there is no OCR, and a
+document that is **not a CV**. The second is recognised by its sections: with fewer than two of the
+three, or with none under a heading, the score is capped at 40.
+
+This is a **rule-based heuristic**, not the result of any real ATS product:
+
+- It looks at whether software can read the CV, not at how good the candidate is.
+- Real systems mainly compare a CV with one job posting, through recruiter searches and
+  application questions. The check does not know the posting, so it does not match keywords.
+- It does not detect multi-column layouts, and a document written to imitate a CV can pass.
+
+Uploaded CVs are deleted automatically after 30 days.
 
 ## Cost
 

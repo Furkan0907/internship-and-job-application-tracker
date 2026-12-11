@@ -40,3 +40,6 @@ frontend/public/config.js
 .idea/
 .DS_Store
 Thumbs.db
+
+# Sample CVs for manual testing (made-up people, large binaries)
+testcv/
