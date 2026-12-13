@@ -5,10 +5,11 @@ Users sign in with Microsoft Entra ID, keep a list of their applications and upl
 for each one. Every upload triggers a serverless function that runs a rule-based ATS
 (Applicant Tracking System) check on the CV and shows the score next to the application.
 
-**Live application:** https://ashy-rock-0a57e380f.5.azurestaticapps.net
-(available until the demo video is recorded, then destroyed to avoid costs)
+**Demo video:** https://youtu.be/EngsrgSrRRc
 
-**Demo video:** _link to be added_
+**Live application:** https://ashy-rock-0a57e380f.5.azurestaticapps.net
+(the environment is destroyed with `terraform destroy` after the recording to avoid costs, so
+this link may no longer work; the video shows the application running)
 
 ## Architecture
 
@@ -241,7 +242,26 @@ Estimate for the project period (a few days, one or two users):
 
 Nothing runs permanently: there are no virtual machines, NAT gateways or managed clusters.
 
-**Actual cost:** _screenshots of AWS Cost Explorer and Azure Cost Management to be added_
+### Actual cost
+
+Taken on 13 December 2026, before the recording, for 1-13 December. Resources were created on
+10 December.
+
+| Cloud | Actual cost |
+|---|---|
+| AWS | USD 0.00 |
+| Azure (`applytrack-rg`) | less than USD 0.01 |
+
+**AWS Cost Explorer**, whole account, by service. Services that ApplyTrack does not use (for
+example Glue, SNS, VPC) come from earlier tests on this account and also cost USD 0.
+
+![AWS cost overview](docs/cost/aws-cost-overview.png)
+
+![AWS cost by service](docs/cost/aws-cost-by-service.png)
+
+**Azure Cost Management**, resource group `applytrack-rg`.
+
+![Azure cost analysis](docs/cost/azure-cost-analysis.png)
 
 ## What could be improved
 
